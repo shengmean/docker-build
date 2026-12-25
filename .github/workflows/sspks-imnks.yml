@@ -1,0 +1,60 @@
+name: Build sspks-imnks
+
+on:
+  push:
+    branches: [ "main" ]
+    # 关键：只有修改了 sspks-imnks 目录或本工作流文件时才自动触发
+    paths:
+      - 'sspks-imnks/**'
+      - '.github/workflows/sspks-imnks.yml'
+  schedule:
+    - cron: '0 20 * * *' # 每天北京时间凌晨 4:00 自动检查上游并重编
+  workflow_dispatch:     # 支持随时在网页端手动触发单个项目
+
+env:
+  REGISTRY: ghcr.io
+  # 关键：单独指定镜像名称，而不是用整个仓库名 docker-builder
+  IMAGE_NAME: ${{ github.repository_owner }}/sspks-imnks
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      # 1. 拉取你的中央构建仓库
+      - name: Checkout builder repo
+        uses: actions/checkout@v4
+
+      # 2. 把上游源码精准拉取到 sspks-imnks/src 目录下
+      - name: Checkout upstream source
+        uses: actions/checkout@v4
+        with:
+          repository: tbc0309/sspks-imnks
+          path: sspks-imnks/src
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          # 关键：将构建上下文限定在 sspks-imnks 文件夹内
+          context: ./sspks-imnks
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+          cache-from: type=gha,scope=sspks-imnks
+          cache-to: type=gha,mode=max,scope=sspks-imnks
