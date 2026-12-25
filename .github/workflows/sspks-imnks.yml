@@ -1,23 +1,17 @@
-name: Build sspks-imnks
+name: Build tbc0309/sspks-imnks
 
 on:
   push:
     branches: [ "main" ]
-    # 关键：只有修改了 sspks-imnks 目录或本工作流文件时才自动触发
     paths:
-      - 'sspks-imnks/**'
-      - '.github/workflows/sspks-imnks.yml'
+      - 'tbc0309/sspks-imnks/**'
+      - '.github/workflows/tbc0309-sspks-imnks.yml'
   schedule:
-    - cron: '0 20 * * *' # 每天北京时间凌晨 4:00 自动检查上游并重编
-  workflow_dispatch:     # 支持随时在网页端手动触发单个项目
-
-env:
-  REGISTRY: ghcr.io
-  # 关键：单独指定镜像名称，而不是用整个仓库名 docker-builder
-  IMAGE_NAME: ${{ github.repository_owner }}/sspks-imnks
+    - cron: '0 20 * * *' # 每天北京时间凌晨 4:00 自动拉取上游更新并重编
+  workflow_dispatch:     # 支持随时在网页端手动触发
 
 jobs:
-  build:
+  build-and-push:
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -28,12 +22,12 @@ jobs:
       - name: Checkout builder repo
         uses: actions/checkout@v4
 
-      # 2. 把上游源码精准拉取到 sspks-imnks/src 目录下
+      # 2. 在线拉取上游最新源码到两级目录下的 src 文件夹
       - name: Checkout upstream source
         uses: actions/checkout@v4
         with:
           repository: tbc0309/sspks-imnks
-          path: sspks-imnks/src
+          path: tbc0309/sspks-imnks/src
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -41,20 +35,30 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      # 3. 登录 GitHub Container Registry (无需配置 Secret)
       - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
-          registry: ${{ env.REGISTRY }}
+          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # 4. 登录 Docker Hub (需提前在仓库 Secrets 配置 DOCKERHUB_USERNAME 和 DOCKERHUB_TOKEN)
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # 5. 编译多架构镜像并同时推送到两处
       - name: Build and push
         uses: docker/build-push-action@v6
         with:
-          # 关键：将构建上下文限定在 sspks-imnks 文件夹内
-          context: ./sspks-imnks
+          context: ./tbc0309/sspks-imnks
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
-          cache-from: type=gha,scope=sspks-imnks
-          cache-to: type=gha,mode=max,scope=sspks-imnks
+          tags: |
+            ghcr.io/shengmean/sspks-imnks:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/sspks-imnks:latest
+          cache-from: type=gha,scope=tbc0309-sspks-imnks
+          cache-to: type=gha,mode=max,scope=tbc0309-sspks-imnks
