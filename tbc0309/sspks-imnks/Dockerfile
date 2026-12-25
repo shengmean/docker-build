@@ -14,4 +14,4 @@ RUN echo "memory_limit = 1024M" > /usr/local/etc/php/conf.d/sspks.ini \
     && echo "upload_max_filesize = 2048M" >> /usr/local/etc/php/conf.d/sspks.ini \
     && echo "post_max_size = 2048M" >> /usr/local/etc/php/conf.d/sspks.ini
 
-USER www-dat
+USER www-data
